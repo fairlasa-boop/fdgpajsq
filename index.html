@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> GPA 计算器</title>
+    <style>
+        :root {
+            --primary-color: #2b579a;
+            --background-color: #f4f6f9;
+            --card-background: #ffffff;
+            --text-color: #333333;
+            --border-color: #dddddd;
+            --danger-color: #dc3545;
+            --success-color: #28a745;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            background: var(--card-background);
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 { color: var(--primary-color); text-align: center; margin-bottom: 20px; }
+
+        .import-box {
+            background-color: #fcfdfd;
+            border: 2px dashed #9bc1e6;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        
+        .import-box textarea {
+            width: 100%; height: 80px; margin-top: 10px; padding: 10px;
+            box-sizing: border-box; border: 1px solid var(--border-color);
+            border-radius: 4px; resize: vertical; font-size: 13px;
+        }
+
+        .result-box {
+            background-color: #ebf3fc; border-left: 5px solid var(--primary-color);
+            padding: 20px; border-radius: 4px; margin-bottom: 30px;
+        }
+
+        .gpa-display {
+            font-size: 32px; font-weight: bold; color: var(--primary-color);
+            word-break: break-all; margin-bottom: 15px;
+        }
+
+        .sub-results {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px; font-size: 14px; border-top: 1px solid rgba(0,0,0,0.05); padding-top: 15px;
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 13px; }
+        th, td { padding: 8px 6px; text-align: center; border-bottom: 1px solid var(--border-color); }
+        th { background-color: #f8f9fa; color: #555; }
+        
+        input[type="text"], input[type="number"] {
+            width: 100%; padding: 6px; box-sizing: border-box; 
+            border: 1px solid var(--border-color); border-radius: 4px; font-size: 13px; text-align: center;
+        }
+        
+        .course-name { text-align: left !important; }
+
+        .checkbox-container { display: flex; justify-content: center; align-items: center; height: 100%; }
+        input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+
+        .btn { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: 0.2s;}
+        .btn-primary { background-color: var(--primary-color); color: white; }
+        .btn-primary:hover { background-color: #1e3d6b; }
+        .btn-success { background-color: var(--success-color); color: white; margin-top: 10px;}
+        .btn-success:hover { background-color: #218838; }
+        .btn-danger { background-color: transparent; color: var(--danger-color); padding: 4px 8px; font-size: 12px;}
+        .btn-danger:hover { background-color: rgba(220, 53, 69, 0.1); }
+        .actions { display: flex; justify-content: space-between; margin-top: 20px; }
+        
+        input:disabled { background-color: #f0f0f0; color: #999; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>GPA 计算器</h1>
+
+    <div class="import-box">
+        <strong style="color: var(--primary-color);">智能导入 </strong>
+        <p style="font-size: 13px; color: #666; margin: 5px 0;">去教务系统，<strong>鼠标直接框选复制</strong>你的成绩单表格（建议带上表头，末尾的统计行不用刻意避开），粘贴在下方。</p>
+        <textarea id="importData" placeholder="在此处按 Ctrl+V 粘贴表格数据... (粘贴后点击下方按钮)"></textarea>
+        <button class="btn btn-success" onclick="autoImport()">一键解析并对齐导入</button>
+        <button class="btn" style="margin-left: 10px; background-color: #eee;" onclick="clearAll()">清空现有列表</button>
+    </div>
+
+    <div class="result-box">
+        <div style="font-size: 14px; color: #555; margin-bottom: 5px;">完整 GPA（无限循环或不限位数）</div>
+        <div class="gpa-display" id="gpa-full">0.0</div>
+        
+        <div class="sub-results">
+            <div><strong>计算GPA的分母学分：</strong><span id="gpa-credits">0</span></div>
+            <div><strong>总学分绩点 (分子)：</strong><span id="total-points">0</span></div>
+            <div><strong>已获得毕业总学分：</strong><span id="earned-credits">0</span></div>
+            <div><strong>教务系统截断 (2位)：</strong><span id="gpa-floor-2">0.00</span></div>
+        </div>
+    </div>
+
+    <table id="course-table">
+        <thead>
+            <tr>
+                <th style="width: 10%;">课程代码</th>
+                <th style="width: 6%;">序号</th>
+                <th style="width: 18%;">课程名称</th>
+                <th style="width: 8%;">学分</th>
+                <th style="width: 14%;">课程模块</th>
+                <th style="width: 8%;">成绩</th>
+                <th style="width: 8%;">单科绩点</th>
+                <th style="width: 10%;">计入GPA?<br><span style="font-size:10px; font-weight:normal; color:#888;">(P/NP请取消)</span></th>
+                <th style="width: 8%;">操作</th>
+            </tr>
+        </thead>
+        <tbody id="course-list">
+        </tbody>
+    </table>
+
+    <div class="actions">
+        <button class="btn btn-primary" onclick="addRow('', '', '', '', '', '', '', true)">+ 手动添加一行</button>
+    </div>
+</div>
+
+<script>
+    function autoImport() {
+        const text = document.getElementById('importData').value.trim();
+        if (!text) {
+            alert("请先粘贴数据后再点击导入！");
+            return;
+        }
+        
+        const lines = text.split('\n');
+        let importedCount = 0;
+        
+        let map = { code: 0, seq: 1, name: 2, credit: 3, module: 4, grade: 5, gpa: 6 };
+        
+        lines.forEach(line => {
+            // ★ 新增逻辑：智能拦截并丢弃教务系统的底部统计文本行
+            if (line.includes("门数：") || line.includes("总学分：") || line.includes("平均绩点") || line.includes("统计时间")) {
+                return; // 直接跳出当前行的处理
+            }
+
+            const cols = line.split('\t').map(c => c.trim());
+            if (cols.length < 3) return; 
+            
+            if (cols.includes("课程名称") || cols.includes("学分")) {
+                if (cols.indexOf("课程代码") !== -1) map.code = cols.indexOf("课程代码");
+                if (cols.indexOf("课程序号") !== -1) map.seq = cols.indexOf("课程序号");
+                if (cols.indexOf("课程名称") !== -1) map.name = cols.indexOf("课程名称");
+                if (cols.indexOf("学分") !== -1) map.credit = cols.indexOf("学分");
+                
+                let modIdx = cols.findIndex(c => c.includes("模块"));
+                if (modIdx !== -1) map.module = modIdx;
+                
+                if (cols.indexOf("成绩") !== -1) map.grade = cols.indexOf("成绩");
+                if (cols.indexOf("绩点") !== -1) map.gpa = cols.indexOf("绩点");
+                return; 
+            }
+
+            const getCol = (idx) => (idx !== -1 && idx < cols.length) ? cols[idx] : "";
+
+            let code = getCol(map.code);
+            let seq = getCol(map.seq);
+            let name = getCol(map.name);
+            let creditStr = getCol(map.credit);
+            let module = getCol(map.module);
+            let grade = getCol(map.grade);
+            let gpaStr = getCol(map.gpa);
+
+            let credit = parseFloat(creditStr);
+            if (isNaN(credit)) return; 
+
+            let gpa = parseFloat(gpaStr);
+            let include = !isNaN(gpa);
+
+            addRow(code, seq, name, creditStr, module, grade, isNaN(gpa) ? '' : gpa, include);
+            importedCount++;
+        });
+        
+        document.getElementById('importData').value = ''; 
+        calculateGPA();
+
+        if(importedCount === 0) {
+            alert("未能成功解析数据。请确保你是在电脑端浏览器复制了教务系统成绩单完整的表格内容。");
+        }
+    }
+
+    function clearAll() {
+        if(confirm("确定要清空下方所有的课程记录吗？")) {
+            document.getElementById('course-list').innerHTML = '';
+            calculateGPA();
+        }
+    }
+
+    function addRow(code, seq, name, credit, module, grade, gpa, include) {
+        const tbody = document.getElementById('course-list');
+        const tr = document.createElement('tr');
+        
+        const isPNP = include ? 'checked' : '';
+        const disabled = include ? '' : 'disabled';
+        
+        tr.innerHTML = `
+            <td><input type="text" value="${code}"></td>
+            <td><input type="text" value="${seq}"></td>
+            <td><input type="text" value="${name}" class="course-name"></td>
+            <td><input type="number" step="0.5" min="0" value="${credit}" class="course-credit" oninput="calculateGPA()"></td>
+            <td><input type="text" value="${module}"></td>
+            <td><input type="text" value="${grade}"></td>
+            <td><input type="number" step="0.1" min="0" value="${gpa}" class="course-gp" ${disabled} oninput="calculateGPA()"></td>
+            <td class="checkbox-container"><input type="checkbox" class="course-include" ${isPNP} onchange="toggleGPState(this); calculateGPA()"></td>
+            <td><button class="btn btn-danger" onclick="removeRow(this)">删除</button></td>
+        `;
+        tbody.appendChild(tr);
+    }
+
+    function removeRow(button) {
+        const row = button.parentNode.parentNode;
+        row.parentNode.removeChild(row);
+        calculateGPA();
+    }
+
+    function toggleGPState(checkbox) {
+        const row = checkbox.parentNode.parentNode;
+        const gpInput = row.querySelector('.course-gp');
+        if (!checkbox.checked) {
+            gpInput.disabled = true;
+        } else {
+            gpInput.disabled = false;
+        }
+    }
+
+    function calculateGPA() {
+        const credits = document.querySelectorAll('.course-credit');
+        const gps = document.querySelectorAll('.course-gp');
+        const includes = document.querySelectorAll('.course-include');
+
+        let gpaCredits = 0;           
+        let earnedCredits = 0;        
+        let totalWeightedPoints = 0;  
+
+        for (let i = 0; i < credits.length; i++) {
+            const credit = parseFloat(credits[i].value);
+            const isIncluded = includes[i].checked;
+
+            if (!isNaN(credit) && credit > 0) {
+                if (isIncluded) {
+                    const gp = parseFloat(gps[i].value);
+                    if (!isNaN(gp)) {
+                        gpaCredits += credit;
+                        totalWeightedPoints += credit * gp;
+                        earnedCredits += credit; 
+                    }
+                } else {
+                    earnedCredits += credit;
+                }
+            }
+        }
+
+        if (gpaCredits === 0) {
+            document.getElementById('gpa-full').innerText = '0.0';
+            document.getElementById('gpa-credits').innerText = '0';
+            document.getElementById('earned-credits').innerText = earnedCredits;
+            document.getElementById('total-points').innerText = '0';
+            document.getElementById('gpa-floor-2').innerText = '0.00';
+            return;
+        }
+
+        totalWeightedPoints = Math.round(totalWeightedPoints * 10000) / 10000;
+        const fullGPA = totalWeightedPoints / gpaCredits;
+        
+        let fullGpaStr = fullGPA.toString();
+        if (fullGpaStr.length > 7 && (totalWeightedPoints % gpaCredits !== 0)) {
+            fullGpaStr += "... (最大浮点精度)";
+        }
+        
+        const floor2 = (Math.floor(fullGPA * 100) / 100).toFixed(2);
+
+        document.getElementById('gpa-full').innerText = fullGpaStr;
+        document.getElementById('gpa-credits').innerText = gpaCredits;
+        document.getElementById('earned-credits').innerText = earnedCredits;
+        document.getElementById('total-points').innerText = totalWeightedPoints;
+        document.getElementById('gpa-floor-2').innerText = floor2;
+    }
+
+    window.onload = calculateGPA;
+</script>
+
+</body>
+</html>
